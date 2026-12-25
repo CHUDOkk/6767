@@ -1,0 +1,12 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      MODEL_VERSION: v1
+      EVENTS_PATH: /app/data/events.jsonl
+    volumes:
+      - data:/app/data
+volumes:
+  data:

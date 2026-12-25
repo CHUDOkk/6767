@@ -1,0 +1,56 @@
+name: FastAPI Docker CI
+on:
+  push:
+    branches: [main, fastapi-docker-ci]
+    paths:
+      - 'fastapi-docker-ci/**'
+      - '.github/workflows/fastapi-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'fastapi-docker-ci/**'
+      - '.github/workflows/fastapi-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fastapi-docker-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - name: Build and verify container
+        run: |
+          docker compose up -d --build --wait --wait-timeout 90
+          python - <<'PY'
+          import json, urllib.request, urllib.error
+          url = 'http://127.0.0.1:8000'
+          with urllib.request.urlopen(url + '/healthz', timeout=5) as response:
+              assert json.load(response)['status'] == 'ok'
+          def predict(payload):
+              request = urllib.request.Request(url + '/predict', data=json.dumps(payload).encode(), headers={'Content-Type':'application/json'})
+              with urllib.request.urlopen(request, timeout=5) as response:
+                  return json.load(response)
+          result = predict({'x1': 1, 'x2': 0})
+          assert result['score'] == 0.880797 and result['prediction'] == 1
+          try:
+              predict({'x1': -1, 'x2': 0})
+          except urllib.error.HTTPError as error:
+              assert error.code == 422
+          else:
+              raise AssertionError('Expected validation failure')
+          PY
+          docker compose exec -T api python -c "from pathlib import Path; assert Path('/app/data/events.jsonl').is_file()"
+      - name: Container logs
+        if: always()
+        run: docker compose logs
+      - name: Stop containers
+        if: always()
+        run: docker compose down
