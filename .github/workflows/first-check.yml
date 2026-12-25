@@ -1,1 +1,36 @@
+name: First CI check
 
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      x:
+        description: "Choose 1 for success or 0 for an expected failure"
+        required: true
+        type: choice
+        options:
+          - "1"
+          - "0"
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get repository files
+        uses: actions/checkout@v7
+
+      - name: Prepare Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      - name: Run the check
+        env:
+          CHECK_X: ${{ inputs.x || '1' }}
+        run: python check.py --x "$CHECK_X"
